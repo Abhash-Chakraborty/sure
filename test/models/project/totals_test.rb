@@ -57,6 +57,35 @@ class Project::TotalsTest < ActiveSupport::TestCase
     assert totals.over_budget?
   end
 
+  test "money paid back in a category comes off the budget" do
+    add(amount: 400, category: categories(:food_and_drink))
+    add(amount: -205, category: categories(:food_and_drink))
+
+    totals = totals_for(@admin)
+
+    assert_equal Money.new(410, "USD"), totals.spent
+    assert_equal Money.new(205, "USD"), totals.budget_spent
+    assert_equal Money.new(295, "USD"), totals.budget_left
+    assert_equal 41, totals.budget_used_percent
+  end
+
+  test "income in its own category does not free up budget" do
+    add(amount: 440, category: categories(:food_and_drink))
+    add(amount: -300, category: categories(:income))
+
+    totals = totals_for(@admin)
+
+    assert_equal Money.new(450, "USD"), totals.budget_spent
+    assert_equal Money.new(50, "USD"), totals.budget_left
+  end
+
+  test "a category paid back more than it cost counts as zero" do
+    add(amount: -60, category: categories(:food_and_drink))
+    add(amount: 100)
+
+    assert_equal Money.new(100, "USD"), totals_for(@admin).budget_spent
+  end
+
   test "has no budget figures without a budget" do
     @project.update!(budget: nil)
 
