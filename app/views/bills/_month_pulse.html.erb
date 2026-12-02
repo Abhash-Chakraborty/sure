@@ -102,7 +102,7 @@
       <% end %>
       <% if @owed_to_you&.amount&.positive? %>
         <p>
-          <%= link_to ious_path, class: "hover:underline" do %>
+          <%= link_to ious_path, class: "rounded hover:underline focus-ring" do %>
             <span class="font-medium text-primary privacy-sensitive"><%= format_money(@owed_to_you) %></span>
             <span class="text-secondary"><%= t(".owed_to_you", count: @owed_to_you_count) %></span>
           <% end %>
