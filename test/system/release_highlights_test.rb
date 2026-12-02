@@ -100,6 +100,20 @@ class ReleaseHighlightsSystemTest < ApplicationSystemTestCase
     assert_selector "dialog[open]", text: "Hotfix release notes"
   end
 
+  # The first tap is often on a link. On a slow connection the notes came
+  # back before the next page did, opened, and vanished with the old page a
+  # moment later, unseen, so the next page did it again.
+  test "the popup waits while the next page is loading" do
+    page.execute_script("document.documentElement.setAttribute('aria-busy', 'true')")
+    find("h1", text: @user.first_name).click
+
+    assert_popup_waiting
+    assert_no_selector "dialog[open]"
+
+    page.execute_script("document.documentElement.removeAttribute('aria-busy')")
+    assert_selector "dialog[open]", text: "Hotfix release notes"
+  end
+
   private
 
     def assert_popup_waiting
