@@ -43,16 +43,24 @@ class Project::Totals
     @unconverted
   end
 
+  # What counts against the budget: in each category, what was spent less
+  # what came back in that same category (a friend paying back their half,
+  # a refund). A category that only brings money in, such as client
+  # payments, takes nothing off.
+  def budget_spent
+    money(budget_spent_amount)
+  end
+
   # Budget left (negative once over), or nil without a budget.
   def budget_left
-    @project.budget_money - spent if @project.budget
+    @project.budget_money - budget_spent if @project.budget
   end
 
   # Share of the budget spent, 0-100+, or nil without a budget.
   def budget_used_percent
     return unless @project.budget&.positive?
 
-    (sums[:spent] / @project.budget.to_d * 100).round
+    (budget_spent_amount / @project.budget.to_d * 100).round
   end
 
   def over_budget?
@@ -111,6 +119,12 @@ class Project::Totals
     def sums
       @sums ||= converted.each_with_object({ spent: 0.to_d, received: 0.to_d }) do |(_entry, amount), totals|
         amount.positive? ? totals[:spent] += amount : totals[:received] += amount.abs
+      end
+    end
+
+    def budget_spent_amount
+      @budget_spent_amount ||= by_category.sum(0.to_d) do |row|
+        [ row.spent.amount - row.received.amount, 0 ].max
       end
     end
 
