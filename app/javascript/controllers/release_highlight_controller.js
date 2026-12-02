@@ -1,10 +1,13 @@
 import { Controller } from "@hotwired/stimulus";
 
-// A drawer or modal over the page, or a frame that may still be fetching one.
-// Any loading frame counts, not just #drawer and #modal: dialogs also arrive
-// in frames of their own, such as the transactions bulk-edit drawer, and
-// listing frame ids would miss the next one.
-const COVERED = "dialog:modal, turbo-frame[busy]";
+// A drawer or modal over the page, a frame that may still be fetching one,
+// or a page visit in flight. Any loading frame counts, not just #drawer and
+// #modal: dialogs also arrive in frames of their own, such as the
+// transactions bulk-edit drawer, and listing frame ids would miss the next
+// one. Turbo marks <html> aria-busy while it loads the next page; opening
+// then flashed the notes for a moment before the new page replaced them,
+// on every page, because a dialog removed that way never counts as seen.
+const COVERED = "dialog:modal, turbo-frame[busy], html[aria-busy]";
 
 // "What's new" release highlight.
 //
@@ -66,8 +69,9 @@ export default class extends Controller {
     };
     this.removeInteractionListeners();
 
-    // Let the triggering interaction land before the dialog takes over; if
-    // it started a navigation, disconnect() cancels this before it shows.
+    // Let the triggering interaction land before the dialog takes over. If
+    // it started a navigation, the dialog waits for the page visit (see
+    // COVERED) and disconnect() removes it with the old page.
     this.showTimeout = window.setTimeout(() => this.show(), 150);
   }
 
