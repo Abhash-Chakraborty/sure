@@ -76,8 +76,9 @@ class ContentSecurityPolicyTest < ActionDispatch::IntegrationTest
     Rails.env.stubs(:production?).returns(true)
 
     with_self_hosting do
+      # The fork has no Sankey preview on Home to carry the host, so this
+      # checks the policy header only.
       get root_path
-      assert_select "#cashflow-preview[data-sankey-preview-feedback-host-value='https://us.i.posthog.com']"
       [ "script-src", "connect-src" ].each do |directive|
         assert_includes csp_directive(directive), "https://us.i.posthog.com"
         assert_includes csp_directive(directive), "https://us-assets.i.posthog.com"
