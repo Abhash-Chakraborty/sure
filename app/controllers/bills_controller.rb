@@ -81,6 +81,7 @@ class BillsController < ApplicationController
     @paid_this_month = closed.select { |occurrence| occurrence.paid? && occurrence.effective_due_on.between?(today.beginning_of_month, month_end) }
 
     compute_kpis(today, month_end)
+    compute_coming_in(today, month_end)
 
     @month_pay_periods = month_pay_periods(today, month_end)
 
@@ -185,6 +186,17 @@ class BillsController < ApplicationController
     # A pending suggestion is the one thing that changes what the drawer
     # should offer, so it is worth the one query.
     @drawer_suggestion = @current_occurrence&.allocations&.suggested&.first
+
+    # The summary's verb only reaches the cycle the drawer is scoped to. When
+    # that is the next open cycle, a past payment still needs a route in, so
+    # name the most recent settled cycle for the secondary action. Allocations
+    # are required: a paid row with none has nothing to unlink or review.
+    @latest_paid_occurrence = @series.recurring_occurrences
+                                     .paid
+                                     .where(id: RecurringAllocation.confirmed.select(:recurring_occurrence_id))
+                                     .order(due_on: :desc)
+                                     .first
+
     render :drawer, layout: false
   end
 
@@ -464,15 +476,9 @@ class BillsController < ApplicationController
     # payments alike). Inactive series ride along so their leftover open
     # occurrences can render as Dormant instead of haunting Past Due.
     def payable_series_ids
-      debt_accounts = Account.where(accountable_type: %w[CreditCard Loan]).select(:id)
-
       Current.family.recurring_transactions
              .where(status: %w[active inactive])
-             .where("amount > 0")
-             .merge(
-               RecurringTransaction.where(destination_account_id: nil)
-                                   .or(RecurringTransaction.where(destination_account_id: debt_accounts))
-             )
+             .obligations(%w[CreditCard Loan])
              .accessible_by(Current.user)
              .select(:id)
     end
@@ -542,6 +548,40 @@ class BillsController < ApplicationController
       @past_due_total, _ = total_of(@overdue) { |occurrence| occurrence.remaining_amount_money }
       @owed_count = owed_now.size
       @needs_action_count = owed_now.count { |occurrence| !occurrence.recurring_transaction.autopay? }
+    end
+
+    # The other side of the month: what has come in, what is still due to come
+    # in, and the next payday. Declared income only (bill_type income), as the
+    # paycheck view counts it. Money people owe you (IOUs) is incoming too, so
+    # its open total is shown beside it.
+    def compute_coming_in(today, month_end)
+      income_ids = Current.family.recurring_transactions
+                          .accessible_by(Current.user)
+                          .where(bill_type: :income)
+                          .where.not(status: %i[suggested ended])
+                          .pluck(:id)
+      @has_income = income_ids.any?
+
+      month = Current.family.recurring_occurrences
+                     .where(recurring_transaction_id: income_ids)
+                     .where(due_on: today.beginning_of_month..month_end)
+                     .includes(:recurring_transaction)
+                     .to_a
+      preload_allocation_sums(month)
+      @income_received, _ = total_of(month) { |occurrence| occurrence.confirmed_allocated_money }
+      @income_expected, _ = total_of(month.select(&:scheduled?)) { |occurrence| occurrence.remaining_amount_money }
+
+      @next_income = Current.family.recurring_occurrences
+                            .open_status
+                            .where(recurring_transaction_id: income_ids)
+                            .where("due_on >= ?", today)
+                            .includes(:recurring_transaction)
+                            .order(:due_on)
+                            .first
+
+      owed = Current.family.ious.owed_to_me.outstanding.includes(:payments).to_a
+      @owed_to_you, _ = Iou.remaining_total(owed, currency: Current.family.currency)
+      @owed_to_you_count = owed.size
     end
 
     # A trial converting tomorrow and a month-old one-dollar price rise are not
@@ -635,9 +675,9 @@ class BillsController < ApplicationController
     end
 
     # Only occurrences the overview lists: open rows and this month's paid ones.
-    # Ending a bill leaves its scheduled occurrences behind and the matcher
-    # still scores them, and skipping closes an occurrence but keeps its
-    # suggestion, so neither may ask about a row the page doesn't show.
+    # Ending a bill leaves its scheduled occurrences and any earlier suggestion on
+    # them, and skipping closes an occurrence but keeps its suggestion, so neither
+    # may ask about a row the page doesn't show.
     def suggested_allocations(listed)
       RecurringAllocation
         .suggested

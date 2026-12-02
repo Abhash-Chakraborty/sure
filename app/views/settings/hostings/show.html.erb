@@ -73,10 +73,14 @@
       <%= render "settings/hostings/rentcast_settings" %>
       <%= render "settings/hostings/realie_settings" %>
       <%= render "settings/hostings/chimnie_settings" %>
+      <%= render "settings/hostings/terrascoutx_settings" %>
     </div>
   <% end %>
   <%= settings_section title: t(".sync_settings") do %>
     <%= render "settings/hostings/sync_settings" %>
+  <% end %>
+  <%= settings_section title: t(".email") do %>
+    <%= render "settings/hostings/mail_server_settings" %>
   <% end %>
 <% end %>
 <% if Current.user.super_admin? %>

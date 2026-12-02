@@ -1,0 +1,235 @@
+---
+en:
+  projects:
+    kinds:
+      project: Project
+      trip: Trip
+    statuses:
+      active: Underway
+      on_hold: On hold
+      completed: Completed
+    timeline:
+      starts_tomorrow: Starts tomorrow
+      starts_in:
+        one: Starts in %{count} day
+        other: Starts in %{count} days
+      day_of: Day %{day} of %{total}
+      day: Day %{day}
+      ended: Ended %{date}
+    itinerary:
+      title: Itinerary
+      add: Add to itinerary
+      add_on: Add on %{date}
+      empty: Nothing planned yet. Add the trains, stays and things to do, day by day.
+      day_heading: "%{date} · Day %{day}"
+      until: until %{date}
+      reference: Ref %{reference}
+      edit: Edit
+      delete: Delete
+      delete_title: Remove this from the itinerary?
+      delete_body: '"%{title}" will be removed from the plan. Money already recorded stays.'
+    files:
+      title: Files
+      add: Add files
+      empty: No files yet. Keep pictures, quotes and receipts here.
+      empty_trip: No files yet. Keep tickets, bookings and pictures here.
+      limits: Up to %{count} files, %{size} MB each. Pictures, PDFs, text and office documents.
+      download: Download %{name}
+      delete: Delete
+      delete_file: Delete %{name}
+      delete_title: Delete this file?
+      delete_body: '"%{name}" will be deleted for good.'
+    update_status:
+      active: Project is underway again
+      on_hold: Project put on hold
+      completed: Project marked completed
+    dates:
+      from: From %{date}
+      until: Until %{date}
+    index:
+      title: Projects
+      subtitle: What a trip or a project costs, across your accounts.
+      new: New project
+      empty_title: No projects yet
+      empty_description: Make one, then add transactions to it from Transactions or a transaction's details.
+      empty_archived: No archived projects.
+      show_archived:
+        one: Show 1 archived
+        other: Show %{count} archived
+      show_active: Show active projects
+      archived_heading: Archived
+    project:
+      spent: Spent
+      of_budget: of %{amount}
+      archived: Archived
+    budget_bar:
+      label: "%{percent}% of budget spent"
+      left: "%{amount} left"
+      over: "%{amount} over"
+    switcher:
+      label: Switch between the overview and one project
+      overview: Overview
+    position:
+      to_pay: "%{amount} left to pay"
+      to_receive: "%{amount} still to come in"
+      final_cost: "%{amount} in all"
+      profit: "%{amount} profit"
+    cost_sheet:
+      title: Cost sheet
+      hint: Every amount once, whether paid, still to pay or still to come back.
+      kinds:
+        paid: Paid
+        received: Received
+        to_pay: To pay %{person}
+        to_receive: To come from %{person}
+      paid: Paid so far
+      received: Received so far
+      to_pay: Still to pay
+      to_receive: Still to come back
+      net_cost: Final cost to you
+      coming_in: Coming in, in all
+      profit: Profit after every cost
+      left_to_pay: Left to pay from your pocket
+      left_to_receive: Left to come to you
+    entry:
+      not_counted: Not counted
+    show:
+      totals: Totals
+      notes: Notes
+      all_accounts: All accounts
+      account_filter: Account
+      spent: Spent
+      received: Received
+      net: Net
+      owed_to_you: Owed to you
+      you_owe: You owe
+      budget: Budget
+      no_budget: No budget set.
+      unconverted:
+        one: One amount in another currency has no exchange rate, so it isn't counted.
+        other: "%{count} amounts in other currencies have no exchange rate, so they aren't counted."
+      by_category: By category
+      by_account: By account
+      uncategorized: Uncategorized
+      transactions: Transactions
+      no_transactions: No transactions yet. Select some in Transactions and choose Add to project, or pick this project in a transaction's details.
+      more_transactions: Showing the latest %{count}.
+      ious: IOUs
+      no_ious: No IOUs in this project.
+      add_iou: Add IOU
+      edit: Edit
+      archived_notice: Archived %{date}.
+    menu:
+      edit: Edit
+      resume: Resume
+      hold: Put on hold
+      complete: Mark completed
+      archive: Archive
+      unarchive: Restore
+      delete: Delete
+      delete_title: Delete this project?
+      delete_body: Its transactions and IOUs stay; they just leave the project.
+      more: More actions
+    form:
+      name: Name
+      name_placeholder: Lisbon in May
+      kind: Kind
+      status: Status
+      color: Color
+      start_on: Starts
+      end_on: Ends
+      budget: Budget
+      budget_hint: Optional. Spending is measured against it.
+      notes: Notes
+      cancel: Cancel
+      create: Create
+      save: Save
+    new:
+      title: New project
+    edit:
+      title: Edit project
+    create:
+      success: Project created
+    update:
+      success: Project saved
+    archive:
+      success: Project archived
+    unarchive:
+      success: Project restored
+    destroy:
+      success: Project deleted
+    transaction_project:
+      label: Project
+      none: No project
+    assignments:
+      new:
+        title: Add to project
+        project: Project
+        none: Remove from project
+        hint: Transfers between your own accounts are kept but don't count towards totals.
+        no_projects: You don't have any active projects yet.
+        create_project: New project
+        cancel: Cancel
+        submit: Save
+      create:
+        added:
+          one: 1 transaction added to %{project}
+          other: "%{count} transactions added to %{project}"
+        removed:
+          one: 1 transaction removed from its project
+          other: "%{count} transactions removed from their projects"
+    summary:
+      title: Projects
+      empty: Track what a trip or a project costs.
+      view_all: All projects
+  itinerary_items:
+    kinds:
+      train: Train
+      bus: Bus
+      flight: Flight
+      drive: Drive
+      stay: Stay
+      activity: Activity
+      food: Food
+      other: Other
+    form:
+      kind: Kind
+      title: What
+      title_placeholder: Train to Pondicherry
+      starts_on: Date
+      time_of_day: Time
+      ends_on: Until
+      ends_on_hint: Optional. For a stay or anything that runs over several days.
+      location: Place
+      location_placeholder: Pondicherry railway station
+      reference: Booking reference
+      reference_placeholder: PNR or booking number
+      notes: Notes
+      cancel: Cancel
+      create: Add
+      save: Save
+    new:
+      title: Add to itinerary
+    edit:
+      title: Edit itinerary
+    create:
+      success: Added to the itinerary
+    update:
+      success: Itinerary saved
+    destroy:
+      success: Removed from the itinerary
+  project_files:
+    create:
+      none_selected: Choose one or more files first.
+      success:
+        one: File added
+        other: "%{count} files added"
+    destroy:
+      success: File deleted
+  transactions:
+    selection_bar:
+      add_to_project: Add to project
+  pages:
+    dashboard:
+      projects:
+        title: Projects

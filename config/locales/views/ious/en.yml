@@ -1,0 +1,130 @@
+---
+en:
+  ious:
+    index:
+      title: Money owed
+      subtitle: Who owes you, and who you owe. A payment becomes a transaction when the money moves.
+      new: Add IOU
+      empty: Nothing is owed either way.
+      totals: Totals
+      owed_to_you_total: People owe you
+      you_owe_total: You owe
+      unconverted:
+        one: One amount in another currency has no exchange rate, so it isn't in these totals.
+        other: "%{count} amounts in other currencies have no exchange rate, so they aren't in these totals."
+      all_settled: Everything is settled.
+    new:
+      title: New IOU
+    edit:
+      title: Edit IOU
+    create:
+      success: IOU added
+    update:
+      success: IOU saved
+    destroy:
+      success: IOU deleted
+    account_outstanding:
+      title: Still owed on this account
+      all: All IOUs
+      you_owe: You still have to pay
+      owed_to_you: Still to come in
+      settled_balance: Balance once all is settled
+      to: You owe %{person}
+      from: "%{person} owes you"
+      paid_of: "%{percent}% paid of %{amount}"
+    person:
+      owes_you: "%{person} owes you %{amount} in all"
+      you_owe: You owe %{person} %{amount} in all
+      even: You and %{person} are even
+      rename: Rename
+      rename_person: Rename %{person}
+    iou:
+      due: Due %{date}
+      overdue: Overdue since %{date}
+      owed_to_me: Owed to you
+      i_owe: You owe
+      into_account: Into %{account}
+      from_account: From %{account}
+      of_total: of %{amount}
+      record_payment: Record payment
+      record_payment_for: Record payment for %{description}
+      edit: Edit
+      delete: Delete
+      delete_title: Delete this IOU?
+      delete_body: It can't be brought back.
+      delete_body_with_payments: It can't be brought back. Payments already recorded stay as transactions.
+    form:
+      direction: Direction
+      directions:
+        owed_to_me: Someone owes me
+        i_owe: I owe someone
+      person: Who
+      person_placeholder: Name
+      description: What for
+      description_placeholder: Concert tickets
+      amount: Amount
+      due_on: Due date
+      account: Account
+      no_account: Decide later
+      account_hint: Where the money lands, or leaves from, when it's paid.
+      no_category: No category
+      notes: Notes
+      project: Project
+      no_project: No project
+      cancel: Cancel
+      create: Add
+      save: Save
+    payments:
+      label: Payments for %{description}
+      line: "%{date} · %{account}"
+      undo: Undo
+      undo_label: Undo the payment from %{date}
+      undo_title: Undo this payment?
+      undo_body: Its transaction is deleted too.
+      undo_confirm: Undo payment
+    settled:
+      title: Settled · %{count}
+      name: "%{person}: %{description}"
+    pending_flows:
+      owed_to_me:
+        everyone: Owed to you
+        people: "%{count} people owe you"
+        person: "%{person} owes you"
+        note: not received
+      i_owe:
+        everyone: You owe
+        people: You owe %{count} people
+        person: You owe %{person}
+        note: not paid
+  iou_payments:
+    new:
+      title: Record payment
+      subtitle: "%{person}, %{description}. %{remaining} left."
+      amount: Amount
+      date: Date
+      account_in: Paid into
+      account_out: Paid from
+      choose_account: Choose an account
+      no_accounts: You need an account you can add transactions to.
+      creates_income: This adds an income transaction to the account.
+      creates_expense: This adds an expense transaction to the account.
+      cancel: Cancel
+      submit: Record payment
+    create:
+      success: Payment recorded
+      settled: Payment recorded. This IOU is settled.
+    destroy:
+      success: Payment undone and its transaction deleted
+      not_allowed: You can't change transactions in that account.
+  iou_people:
+    edit:
+      title: Rename %{person}
+      new_name: Name
+      hint:
+        one: Changes the name on their one IOU.
+        other: Changes the name on their %{count} IOUs.
+      cancel: Cancel
+      save: Save
+    update:
+      success: Renamed to %{person}
+      invalid: Enter a name of up to 255 characters.

@@ -4,9 +4,11 @@
       <h1 class="text-xl lg:text-3xl font-medium text-primary">
         <%= t("pages.dashboard.welcome", name: Current.user.first_name) %>
       </h1>
-      <p class="text-sm lg:text-base text-secondary">
+      <%# Left to spend and the payments waiting for an answer load in their own
+          request, so Home's own render stays as cheap as before. %>
+      <%= turbo_frame_tag "left_to_spend", src: left_to_spend_path, class: "block text-sm lg:text-base text-secondary" do %>
         <%= t("pages.dashboard.subtitle") %>
-      </p>
+      <% end %>
     </div>
 
     <div class="flex items-center gap-2">
@@ -57,7 +59,11 @@
   </div>
 <% end %>
 
+<%= render "projects/switcher" %>
+
 <%= turbo_frame_tag "dashboard_sections", target: "_top" do %>
+  <%= render "shared/exchange_rate_notes", family: Current.family, classes: "mb-4" %>
+
   <% if accessible_accounts.any? %>
     <div class="flex items-center justify-end mb-4">
       <%# Keeps the widgets' own months and filters; a preset replaces any custom range. %>
@@ -171,10 +177,10 @@
                 <span data-icon="collapse" aria-hidden="true" style="display:none"><%= icon("chevrons-down-up", size: "sm", class: "!w-3.5 !h-3.5") %></span>
               </button>
             <% end %>
-            <% if section[:key] == "cashflow_sankey" && section[:locals][:sankey_data][:links].present? %>
+            <% if section[:key] == "cashflow_sankey" %>
               <button
                 type="button"
-                class="flex items-center justify-center w-6 h-6 rounded-md text-secondary hover:text-primary hover:bg-container-inset-hover transition-colors opacity-100 lg:opacity-0 lg:group-hover:opacity-100 ml-auto lg:ml-0"
+                class="flex items-center justify-center w-6 h-6 rounded-md text-secondary hover:text-primary hover:bg-container-inset-hover transition-colors opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100 ml-auto lg:ml-0"
                 data-action="click->cashflow-expand#open"
                 aria-label="<%= t("global.expand") %>">
                 <%= icon("maximize-2", size: "sm", class: "!w-3.5 !h-3.5") %>
@@ -259,14 +265,6 @@
         </div>
         <div class="py-4" data-dashboard-section-target="content">
           <%= render partial: section[:partial], locals: section[:locals] %>
-          <%# Preview features reveal the opt-in. The comparison chart itself
-              stays hidden until this user turns that preference on. %>
-          <% if section[:key] == "cashflow_sankey" && preview_features_enabled? %>
-            <%= render "pages/dashboard/cashflow_preview_opt_in" %>
-            <% if Current.user.cashflow_preview_enabled? %>
-              <%= render "pages/dashboard/cashflow_preview", period: @period, legacy_data: section[:locals][:sankey_data] %>
-            <% end %>
-          <% end %>
         </div>
       </section>
     <% end %>

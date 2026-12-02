@@ -2,9 +2,33 @@
 
 require 'rails_helper'
 
+API_PER_PAGE_DESCRIPTION = 'Items per page (default: 25, max: 100; larger values are capped at 100)'
+
+# A write flag read by Api::V1::BaseController#boolean_filter_param: a JSON
+# boolean or null (read as absent), 1 or 0, or one of those four spelled as a
+# string in any case with surrounding spaces. Merge in the flag's description.
+API_STRICT_FLAG_SCHEMA = {
+  anyOf: [
+    { type: :boolean, nullable: true },
+    { type: :integer, enum: [ 0, 1 ] },
+    { type: :string, pattern: '^\s*([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee]|[01])\s*$' }
+  ]
+}.freeze
+
 RSpec.configure do |config|
   config.openapi_root = Rails.root.join('docs', 'api').to_s
   reset_count_keys = Family::FinancialDataReset::STATUS_COUNT_KEYS.map(&:to_s)
+  budget_owner_schema = {
+    type: :object,
+    nullable: true,
+    description: 'Null for the household budget. For a personal budget, the family member it belongs to: ' \
+                 'the caller, or a member who shared their budget with the caller.',
+    required: %w[id name],
+    properties: {
+      id: { type: :string, format: :uuid },
+      name: { type: :string }
+    }
+  }
 
   config.openapi_specs = {
     'openapi.yaml' => {
@@ -53,6 +77,15 @@ RSpec.configure do |config|
           }
         },
         schemas: {
+          Version: {
+            type: :object,
+            additionalProperties: false,
+            required: %w[version commit_sha],
+            properties: {
+              version: { type: :string, description: 'Running Sure version, without a v prefix.' },
+              commit_sha: { type: :string, nullable: true, description: 'Build commit SHA, or null when unavailable.' }
+            }
+          },
           SplitRequest: {
             type: :object,
             required: %w[split],
@@ -115,6 +148,73 @@ RSpec.configure do |config|
               per_page: { type: :integer, minimum: 1 },
               total_count: { type: :integer, minimum: 0 },
               total_pages: { type: :integer, minimum: 0 }
+            }
+          },
+          AccountStatementAccount: {
+            type: :object,
+            required: %w[id name currency],
+            properties: {
+              id: { type: :string, format: :uuid },
+              name: { type: :string },
+              currency: { type: :string }
+            }
+          },
+          AccountStatement: {
+            type: :object,
+            required: %w[id filename content_type byte_size content_sha256 review_status created_at updated_at],
+            properties: {
+              id: { type: :string, format: :uuid },
+              filename: { type: :string },
+              content_type: { type: :string },
+              byte_size: { type: :integer, minimum: 1 },
+              content_sha256: { type: :string, description: 'SHA-256 of the file (lowercase hex); the vault stores each file once per family' },
+              review_status: { type: :string, enum: %w[unmatched linked rejected] },
+              period_start_on: { type: :string, format: :date, nullable: true },
+              period_end_on: { type: :string, format: :date, nullable: true },
+              currency: { type: :string, nullable: true },
+              opening_balance: { type: :string, nullable: true },
+              closing_balance: { type: :string, nullable: true },
+              institution_name_hint: { type: :string, nullable: true },
+              account_last4_hint: { type: :string, nullable: true },
+              account: {
+                allOf: [ { '$ref' => '#/components/schemas/AccountStatementAccount' } ],
+                nullable: true,
+                description: 'Account the statement is linked to'
+              },
+              suggested_account: {
+                allOf: [ { '$ref' => '#/components/schemas/AccountStatementAccount' } ],
+                nullable: true,
+                description: 'Account the vault suggests for an unlinked statement; linking it is confirmed in the app'
+              },
+              match_confidence: { type: :number, nullable: true, minimum: 0, maximum: 1 },
+              created_at: { type: :string, format: :'date-time' },
+              updated_at: { type: :string, format: :'date-time' }
+            }
+          },
+          AccountStatementResponse: {
+            type: :object,
+            required: %w[data meta],
+            properties: {
+              data: { '$ref' => '#/components/schemas/AccountStatement' },
+              meta: {
+                type: :object,
+                required: %w[duplicate],
+                properties: {
+                  duplicate: { type: :boolean, description: 'True when the uploaded file was already in the vault; the existing statement is returned and nothing is created' }
+                }
+              }
+            }
+          },
+          AccountStatementCollection: {
+            type: :object,
+            required: %w[data meta],
+            properties: {
+              data: {
+                type: :array,
+                maxItems: 100,
+                items: { '$ref' => '#/components/schemas/AccountStatement' }
+              },
+              meta: { '$ref' => '#/components/schemas/Pagination' }
             }
           },
           FamilyExportFile: {
@@ -357,7 +457,7 @@ RSpec.configure do |config|
           },
           AccountDetail: {
             type: :object,
-            required: %w[id name balance balance_cents cash_balance cash_balance_cents currency classification account_type status created_at updated_at],
+            required: %w[id name balance balance_cents cash_balance cash_balance_cents currency classification account_type status exclude_from_reports created_at updated_at],
             properties: {
               id: { type: :string, format: :uuid },
               name: { type: :string },
@@ -370,6 +470,7 @@ RSpec.configure do |config|
               account_type: { type: :string, nullable: true },
               subtype: { type: :string, nullable: true },
               status: { type: :string, enum: %w[active draft disabled pending_deletion] },
+              exclude_from_reports: { type: :boolean, readOnly: true, description: 'Whether this account is excluded from financial reports' },
               institution_name: { type: :string, nullable: true },
               institution_domain: { type: :string, nullable: true },
               created_at: { type: :string, format: :'date-time' },
@@ -412,12 +513,13 @@ RSpec.configure do |config|
           },
           BudgetSummary: {
             type: :object,
-            required: %w[id start_date end_date name currency initialized current created_at updated_at],
+            required: %w[id start_date end_date name owner currency initialized current created_at updated_at],
             properties: {
               id: { type: :string, format: :uuid },
               start_date: { type: :string, format: :date },
               end_date: { type: :string, format: :date },
               name: { type: :string },
+              owner: budget_owner_schema,
               currency: { type: :string },
               initialized: { type: :boolean },
               current: { type: :boolean },
@@ -433,12 +535,13 @@ RSpec.configure do |config|
           },
           Budget: {
             type: :object,
-            required: %w[id start_date end_date name currency initialized current created_at updated_at],
+            required: %w[id start_date end_date name owner currency initialized current created_at updated_at],
             properties: {
               id: { type: :string, format: :uuid },
               start_date: { type: :string, format: :date },
               end_date: { type: :string, format: :date },
               name: { type: :string },
+              owner: budget_owner_schema,
               currency: { type: :string },
               initialized: { type: :boolean },
               current: { type: :boolean },
@@ -720,6 +823,208 @@ RSpec.configure do |config|
             type: :array,
             items: { '$ref' => '#/components/schemas/TagDetail' }
           },
+          IouPayment: {
+            type: :object,
+            required: %w[id amount amount_decimal date transaction_entry_id],
+            properties: {
+              id: { type: :string, format: :uuid },
+              amount: { type: :string, description: 'Formatted amount' },
+              amount_decimal: { type: :string, description: 'Fixed-point amount, always positive' },
+              date: { type: :string, format: :date },
+              transaction_entry_id: { type: :string, format: :uuid, description: 'Entry id of the transaction the payment created' },
+              account_id: { type: :string, format: :uuid, nullable: true }
+            }
+          },
+          Iou: {
+            type: :object,
+            required: %w[id direction person description currency amount amount_decimal paid_decimal remaining remaining_decimal settled overdue payments created_at updated_at],
+            properties: {
+              id: { type: :string, format: :uuid },
+              direction: { type: :string, enum: %w[owed_to_me i_owe] },
+              person: { type: :string, description: 'Who owes, or is owed' },
+              description: { type: :string, description: 'What the money is for' },
+              currency: { type: :string },
+              amount: { type: :string, description: 'Formatted total amount' },
+              amount_decimal: { type: :string },
+              paid_decimal: { type: :string },
+              remaining: { type: :string, description: 'Formatted amount still owed' },
+              remaining_decimal: { type: :string },
+              settled: { type: :boolean },
+              overdue: { type: :boolean },
+              due_on: { type: :string, format: :date, nullable: true },
+              notes: { type: :string, nullable: true },
+              account: {
+                type: :object,
+                nullable: true,
+                properties: {
+                  id: { type: :string, format: :uuid },
+                  name: { type: :string }
+                }
+              },
+              category: {
+                type: :object,
+                nullable: true,
+                properties: {
+                  id: { type: :string, format: :uuid },
+                  name: { type: :string }
+                }
+              },
+              payments: { type: :array, items: { '$ref' => '#/components/schemas/IouPayment' } },
+              project: {
+                type: :object,
+                nullable: true,
+                properties: {
+                  id: { type: :string, format: :uuid },
+                  name: { type: :string }
+                }
+              },
+              created_at: { type: :string, format: :'date-time' },
+              updated_at: { type: :string, format: :'date-time' }
+            }
+          },
+          IouRequest: {
+            type: :object,
+            properties: {
+              iou: {
+                type: :object,
+                properties: {
+                  direction: { type: :string, enum: %w[owed_to_me i_owe] },
+                  person: { type: :string },
+                  description: { type: :string },
+                  amount: { type: :string, description: 'Greater than zero' },
+                  currency: { type: :string, description: 'Defaults to the family currency' },
+                  due_on: { type: :string, format: :date },
+                  account_id: { type: :string, format: :uuid, description: 'Where the money lands (owed_to_me) or leaves from (i_owe)' },
+                  category_id: { type: :string, format: :uuid, description: 'Category for the transaction a payment creates' },
+                  project_id: { type: :string, format: :uuid, nullable: true, description: 'Project or trip it belongs to' },
+                  notes: { type: :string }
+                }
+              }
+            },
+            required: %w[iou]
+          },
+          IouCollection: {
+            type: :object,
+            required: %w[ious pagination],
+            properties: {
+              ious: { type: :array, items: { '$ref' => '#/components/schemas/Iou' } },
+              pagination: { '$ref' => '#/components/schemas/Pagination' }
+            }
+          },
+          ProjectMoney: {
+            type: :object,
+            required: %w[amount decimal],
+            properties: {
+              amount: { type: :string, description: 'Formatted amount' },
+              decimal: { type: :string, description: 'Fixed-point amount' }
+            }
+          },
+          ProjectBreakdownRow: {
+            type: :object,
+            required: %w[name spent_decimal received_decimal],
+            properties: {
+              category_id: { type: :string, format: :uuid, nullable: true, description: 'By category only; null for uncategorized' },
+              account_id: { type: :string, format: :uuid, description: 'By account only' },
+              name: { type: :string, nullable: true },
+              spent_decimal: { type: :string },
+              received_decimal: { type: :string }
+            }
+          },
+          Project: {
+            type: :object,
+            required: %w[id name kind color icon currency archived created_at updated_at],
+            properties: {
+              id: { type: :string, format: :uuid },
+              name: { type: :string },
+              kind: { type: :string, enum: %w[project trip] },
+              color: { type: :string, description: 'Hex color' },
+              icon: { type: :string, description: 'Lucide icon name' },
+              start_on: { type: :string, format: :date, nullable: true },
+              end_on: { type: :string, format: :date, nullable: true },
+              currency: { type: :string },
+              budget: { type: :string, nullable: true, description: 'Formatted budget' },
+              budget_decimal: { type: :string, nullable: true },
+              notes: { type: :string, nullable: true },
+              archived: { type: :boolean },
+              archived_at: { type: :string, format: :'date-time', nullable: true },
+              created_at: { type: :string, format: :'date-time' },
+              updated_at: { type: :string, format: :'date-time' }
+            }
+          },
+          ProjectDetail: {
+            allOf: [
+              { '$ref' => '#/components/schemas/Project' },
+              {
+                type: :object,
+                required: %w[totals],
+                properties: {
+                  totals: {
+                    type: :object,
+                    description: "Over the accounts the caller can see, in the project's currency. " \
+                                 'Transfers between your own accounts and excluded transactions do not count.',
+                    properties: {
+                      spent: { '$ref' => '#/components/schemas/ProjectMoney' },
+                      received: { '$ref' => '#/components/schemas/ProjectMoney' },
+                      net: { '$ref' => '#/components/schemas/ProjectMoney' },
+                      owed_to_you: { '$ref' => '#/components/schemas/ProjectMoney' },
+                      you_owe: { '$ref' => '#/components/schemas/ProjectMoney' },
+                      budget_left: { allOf: [ { '$ref' => '#/components/schemas/ProjectMoney' } ], nullable: true },
+                      budget_used_percent: { type: :integer, nullable: true },
+                      transaction_count: { type: :integer },
+                      unconverted_count: { type: :integer, description: 'Transactions left out for lack of an exchange rate' },
+                      by_category: { type: :array, items: { '$ref' => '#/components/schemas/ProjectBreakdownRow' } },
+                      by_account: { type: :array, items: { '$ref' => '#/components/schemas/ProjectBreakdownRow' } }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          ProjectRequest: {
+            type: :object,
+            properties: {
+              project: {
+                type: :object,
+                properties: {
+                  name: { type: :string },
+                  kind: { type: :string, enum: %w[project trip] },
+                  color: { type: :string, description: 'Hex color like #4da568' },
+                  lucide_icon: { type: :string },
+                  start_on: { type: :string, format: :date },
+                  end_on: { type: :string, format: :date },
+                  budget: { type: :string, description: 'Greater than zero' },
+                  currency: { type: :string, description: 'Defaults to the family currency' },
+                  notes: { type: :string },
+                  archived: { type: :boolean, description: 'Update only' }
+                }
+              }
+            },
+            required: %w[project]
+          },
+          ProjectCollection: {
+            type: :object,
+            required: %w[projects pagination],
+            properties: {
+              projects: { type: :array, items: { '$ref' => '#/components/schemas/Project' } },
+              pagination: { '$ref' => '#/components/schemas/Pagination' }
+            }
+          },
+          ProjectTransactionsRequest: {
+            type: :object,
+            required: %w[transaction_ids],
+            properties: {
+              transaction_ids: { type: :array, items: { type: :string, format: :uuid }, description: 'Transaction ids (not entry ids), at most 500' }
+            }
+          },
+          ProjectTransactionsResult: {
+            type: :object,
+            required: %w[project_id transaction_ids ignored_ids],
+            properties: {
+              project_id: { type: :string, format: :uuid },
+              transaction_ids: { type: :array, items: { type: :string, format: :uuid }, description: 'Ids that were added or removed' },
+              ignored_ids: { type: :array, items: { type: :string }, description: "Ids not found, split parents, or in accounts you can't annotate" }
+            }
+          },
           RuleAction: {
             type: :object,
             required: %w[id action_type created_at updated_at],
@@ -749,7 +1054,7 @@ RSpec.configure do |config|
           },
           Rule: {
             type: :object,
-            required: %w[id resource_type active position stop_processing conditions actions created_at updated_at],
+            required: %w[id resource_type active position stop_processing apply_immediately conditions actions created_at updated_at],
             properties: {
               id: { type: :string, format: :uuid },
               name: { type: :string, nullable: true },
@@ -758,6 +1063,7 @@ RSpec.configure do |config|
               effective_date: { type: :string, format: :date, nullable: true },
               position: { type: :integer, description: 'Run order within the family; rules run from the lowest position up and the top rule wins per attribute' },
               stop_processing: { type: :boolean, description: 'When true, rules further down do not change transactions this rule matches' },
+              apply_immediately: { type: :boolean, description: 'When true, the rule also runs right after a transaction is created or edited by hand, in a bulk edit, in Categorize, via the API or by the assistant (splits, transfers and conversions to trades wait for the nightly run); otherwise it only runs on the nightly and sync runs' },
               conditions: {
                 type: :array,
                 items: { '$ref' => '#/components/schemas/RuleCondition' }
@@ -806,7 +1112,7 @@ RSpec.configure do |config|
               id: { type: :string, format: :uuid },
               rule_id: { type: :string, format: :uuid },
               rule_name: { type: :string, nullable: true },
-              execution_type: { type: :string, enum: %w[manual scheduled] },
+              execution_type: { type: :string, enum: %w[manual scheduled immediate] },
               status: { type: :string, enum: %w[pending success failed] },
               transactions_queued: { type: :integer, minimum: 0 },
               transactions_processed: { type: :integer, minimum: 0 },
@@ -967,6 +1273,31 @@ RSpec.configure do |config|
               },
               excluded: { type: :boolean, description: 'Whether the transaction is excluded from budget and report totals. Splitting a transaction marks it excluded.' },
               split_parent: { type: :boolean, description: 'Whether the transaction has been split; its amount is then carried by its split children.' },
+              investment_activity_label: {
+                type: :string,
+                nullable: true,
+                description: 'Investment activity of a brokerage cash row, such as Dividend, Interest or Fee'
+              },
+              provider_type: {
+                type: :string,
+                nullable: true,
+                description: "The importing provider's type for the row, such as IBKR's \"Withholding Tax\", when one is recorded. For CoinSpot, Sure sets it from the kind of movement."
+              },
+              security_id: {
+                type: :string,
+                format: :uuid,
+                nullable: true,
+                description: 'Sure security the row relates to (for example the one that paid a dividend), when the importer recorded it. GET /api/v1/securities/{id} finds it only if an account holds or has traded it.'
+              },
+              exchange_rate: {
+                type: :number,
+                nullable: true,
+                description: "Rate from the transaction's currency to the account's currency stored on it. Null when none is stored or the transaction is in the account's currency."
+              },
+              amount_currency: {
+                type: :string,
+                description: 'Currency of the amount, always the same as currency on a transaction.'
+              },
               account: { '$ref' => '#/components/schemas/Account' },
               category: { '$ref' => '#/components/schemas/Category', nullable: true },
               merchant: { '$ref' => '#/components/schemas/Merchant', nullable: true },
@@ -1101,27 +1432,6 @@ RSpec.configure do |config|
               message: { type: :string }
             }
           },
-          TransactionResponse: {
-            type: :object,
-            required: %w[id date amount currency name entryable_type account],
-            properties: {
-              id: { type: :string, format: :uuid },
-              date: { type: :string, format: :date },
-              amount: { type: :string },
-              currency: { type: :string },
-              name: { type: :string },
-              entryable_type: { type: :string },
-              account: {
-                type: :object,
-                required: %w[id name account_type],
-                properties: {
-                  id: { type: :string, format: :uuid },
-                  name: { type: :string },
-                  account_type: { type: :string, nullable: true }
-                }
-              }
-            }
-          },
           ImportConfiguration: {
             type: :object,
             properties: {
@@ -1252,7 +1562,7 @@ RSpec.configure do |config|
             type: :object,
             required: %w[type valid content stats errors warnings],
             properties: {
-              type: { type: :string, enum: Import::TYPES },
+              type: { type: :string, enum: Import::Preflight::IMPORT_TYPES },
               valid: { type: :boolean },
               content: { '$ref' => '#/components/schemas/ImportPreflightContent' },
               stats: { '$ref' => '#/components/schemas/ImportPreflightStats' },
@@ -1676,6 +1986,18 @@ RSpec.configure do |config|
               qty: { type: :string },
               price: { type: :string },
               investment_activity_label: { type: :string, nullable: true },
+              fee: { type: :string, description: 'Fee charged on the trade, formatted like price' },
+              fee_decimal: { type: :string, description: 'Fee as the exact stored, unrounded, locale-independent decimal string. A purchase fee adds to the cost and a sale fee comes off the proceeds' },
+              exchange_rate: {
+                type: :number,
+                nullable: true,
+                description: "Rate to the account's currency stored on the trade, such as one reported by the provider. The cost basis applies it to price and fee, from currency; the cash balance applies it to amount, from amount_currency. The two match unless an edit changed only the amount's currency. It was recorded for currency; when amount_currency differs, the cash balance reuses it unchanged. Null when none is stored or both currencies are the account's."
+              },
+              amount_currency: {
+                type: :string,
+                description: "Currency of the trade's amount (the entry's), which the cash balance converts from with exchange_rate. It can differ from currency, the trade's own."
+              },
+              lot_source_trade_id: { type: :string, format: :uuid, nullable: true, description: 'For a sale, the trade whose lot it names to sell from first. It applies only while the account sells by FIFO; an account that sells by average keeps it but sells from the pooled average.' },
               account: { '$ref' => '#/components/schemas/Account' },
               security: {
                 type: :object,
@@ -1731,8 +2053,27 @@ RSpec.configure do |config|
                 }
               },
               avg_cost: { type: :string, nullable: true },
+              lots: {
+                type: :array,
+                nullable: true,
+                description: "The position's open lots, the opening lot first and then by acquisition. Present only on the position's latest row, while its lots add up to the holding; null otherwise.",
+                items: { '$ref' => '#/components/schemas/HoldingLot' }
+              },
               created_at: { type: :string, format: :'date-time' },
               updated_at: { type: :string, format: :'date-time' }
+            }
+          },
+          HoldingLot: {
+            type: :object,
+            required: %w[id opening qty manual_cost],
+            properties: {
+              id: { type: :string, format: :uuid },
+              opening: { type: :boolean, description: 'Units held before the first imported trade' },
+              acquired_on: { type: :string, format: :date, nullable: true, description: 'Null for the opening lot' },
+              qty: { type: :string, description: 'Units of the lot still held' },
+              unit_cost: { type: :string, nullable: true, description: 'Formatted cost per unit; null when unknown' },
+              manual_cost: { type: :boolean, description: 'Whether the cost was set by the user' },
+              trade_id: { type: :string, format: :uuid, nullable: true, description: 'The trade that acquired the lot; null for the opening lot' }
             }
           },
           HoldingCollection: {
@@ -1781,7 +2122,7 @@ RSpec.configure do |config|
           },
           SecurityPrice: {
             type: :object,
-            required: %w[id date price price_amount currency provisional security created_at updated_at],
+            required: %w[id date price price_amount currency provisional carried_forward security created_at updated_at],
             properties: {
               id: { type: :string, format: :uuid },
               date: { type: :string, format: :date },
@@ -1789,6 +2130,7 @@ RSpec.configure do |config|
               price_amount: { type: :string, description: 'Exact decimal security price' },
               currency: { type: :string },
               provisional: { type: :boolean },
+              carried_forward: { type: :boolean, description: 'The price repeats an earlier one: no quote was available for this date. A non-provisional price stored before this field was added reads false even when it repeats an earlier one' },
               security: {
                 type: :object,
                 required: %w[id ticker],
@@ -1812,6 +2154,59 @@ RSpec.configure do |config|
                 items: { '$ref' => '#/components/schemas/SecurityPrice' }
               },
               pagination: { '$ref' => '#/components/schemas/Pagination' }
+            }
+          },
+          SecurityPriceImportRequest: {
+            type: :object,
+            required: %w[security_id prices],
+            properties: {
+              security_id: { type: :string, format: :uuid, description: 'An offline security no provider has ever matched (no offline_reason or price_provider), traded in an account the caller can write to, or held in a linked one' },
+              prices: {
+                type: :array,
+                minItems: 1,
+                maxItems: 1000,
+                description: 'Daily closes, all in one currency. A date already stored is replaced.',
+                items: {
+                  type: :object,
+                  required: %w[date price currency],
+                  properties: {
+                    date: { type: :string, format: :date, description: 'Not after today in the family time zone' },
+                    price: { type: :string, description: 'Positive decimal with at most 4 decimal places', example: '12.3400' },
+                    currency: { type: :string, description: "ISO 4217 code; must match the security's existing prices, or the caller's trades in it" }
+                  }
+                }
+              }
+            }
+          },
+          SecurityPriceImportResult: {
+            type: :object,
+            required: %w[security_id currency created updated start_date end_date],
+            properties: {
+              security_id: { type: :string, format: :uuid },
+              currency: { type: :string },
+              created: { type: :integer },
+              updated: { type: :integer },
+              start_date: { type: :string, format: :date },
+              end_date: { type: :string, format: :date }
+            }
+          },
+          SecurityPriceImportError: {
+            type: :object,
+            required: %w[error errors],
+            properties: {
+              error: { type: :string },
+              message: { type: :string },
+              errors: {
+                type: :array,
+                items: {
+                  type: :object,
+                  required: %w[index message],
+                  properties: {
+                    index: { type: :integer, nullable: true, description: 'Position of the offending row in prices, or null for the request as a whole' },
+                    message: { type: :string }
+                  }
+                }
+              }
             }
           },
           Money: {
