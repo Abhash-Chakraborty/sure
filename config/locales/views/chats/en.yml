@@ -42,7 +42,8 @@ en:
       unavailable_description_html: "To use the AI assistant, add an API key for OpenAI, Anthropic or any OpenAI-compatible provider in Settings › Self-Hosting."
       open_settings: Add an AI key
       enable_button: "Enable AI Chats"
-      disable_note: "Disable anytime. All data sent to our LLM providers is anonymized."
+      disable_note: "Disable anytime. This turns on AI for chat, bills and document search, which send your messages, transactions and documents to this instance's AI provider as they are."
+      family_note: "As a family admin, it also turns on AI categorization and merchant detection for your family, which send transaction names, amounts and merchant names."
   assistant_messages:
     assistant_message:
       assistant_reasoning: "Assistant reasoning"

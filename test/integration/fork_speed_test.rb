@@ -1,22 +1,6 @@
 require "test_helper"
 
 class ForkSpeedTest < ActionDispatch::IntegrationTest
-  test "pages are compressed for browsers that accept gzip" do
-    get new_session_path, headers: { "Accept-Encoding" => "gzip" }
-
-    assert_response :ok
-    assert_equal "gzip", response.headers["content-encoding"]
-    assert_includes ActiveSupport::Gzip.decompress(response.body), "</html>"
-  end
-
-  test "pages are sent as they are to clients that do not ask for gzip" do
-    get new_session_path
-
-    assert_response :ok
-    assert_nil response.headers["content-encoding"]
-    assert_includes response.body, "</html>"
-  end
-
   test "fingerprinted assets may be kept for a year" do
     status, headers, = asset_caching(200).call("PATH_INFO" => "/assets/application-1a2b3c4d.js")
 
@@ -30,6 +14,12 @@ class ForkSpeedTest < ActionDispatch::IntegrationTest
 
     assert_equal "private", page_headers["cache-control"]
     assert_nil missing_headers["cache-control"]
+  end
+
+  test "asset caching sits right under the compressor" do
+    stack = Rails.application.middleware.map(&:klass)
+
+    assert_equal stack.index(Rack::Deflater) + 1, stack.index(ForkAssetCaching)
   end
 
   private

@@ -163,5 +163,6 @@ class Settings::MailServersControllerTest < ActionDispatch::IntegrationTest
       Provider::Registry.stubs(:get_provider).with(:rentcast).returns(nil)
       Provider::Registry.stubs(:get_provider).with(:realie).returns(nil)
       Provider::Registry.stubs(:get_provider).with(:chimnie).returns(nil)
+      Provider::Registry.stubs(:get_provider).with(:terrascoutx).returns(nil)
     end
 end

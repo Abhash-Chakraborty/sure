@@ -1,16 +1,12 @@
 # This Sure is served straight from Puma, with no web server in front of it to
-# compress responses or to tell browsers which files they can keep. Without
-# these two, a phone downloads about 1.9 MB for its first page and asks for
-# each of the 200 script files again on later visits.
+# tell browsers which files they can keep. Without this, a phone asks for each
+# of the 200 script files again on later visits. Upstream compresses responses
+# itself now (Rack::Deflater in config/application.rb).
 
 # Lets browsers keep fingerprinted assets for a year. Their file names change
 # whenever their contents do, so a kept copy is never out of date.
 class ForkAssetCaching
   CACHE_CONTROL = "public, max-age=31536000, immutable".freeze
-  COMPRESSED_TYPES = %w[
-    text/html text/css text/javascript text/plain text/csv text/vnd.turbo-stream.html
-    application/javascript application/json application/manifest+json image/svg+xml
-  ].freeze
 
   def initialize(app)
     @app = app
@@ -23,5 +19,9 @@ class ForkAssetCaching
   end
 end
 
-Rails.application.config.middleware.insert_before 0, Rack::Deflater, include: ForkAssetCaching::COMPRESSED_TYPES
-Rails.application.config.middleware.insert_after Rack::Deflater, ForkAssetCaching
+# Right under the compressor, or under Rack::Sendfile in development, where
+# upstream leaves compression off. Either way it sits above the static file
+# server, so it sees the asset responses.
+Rails.application.config.middleware.insert_after(
+  Rails.env.development? ? Rack::Sendfile : Rack::Deflater, ForkAssetCaching
+)
