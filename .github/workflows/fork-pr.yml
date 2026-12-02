@@ -185,8 +185,17 @@ jobs:
           bin/rails test "${files[@]}"
 
   test_system:
+    name: test_system (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+
+    # The whole suite no longer fits one job (upstream splits it in three
+    # too), so full runs take three shards. Other pull requests run only the
+    # fork's own system tests, in one.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON((github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'upstream-sync')) && '[1, 2, 3]' || '[1]') }}
 
     env:
       PLAID_CLIENT_ID: foo
@@ -245,9 +254,19 @@ jobs:
         run: bin/rails tailwindcss:build
 
       - name: System tests
+        env:
+          SHARD: ${{ strategy.job-index }}
+          SHARDS: ${{ strategy.job-total }}
         run: |
           if [ "$FULL_SYSTEM" = "true" ]; then
-            DISABLE_PARALLELIZATION=true bin/rails test:system
+            mapfile -t all < <(find test/system -name '*_test.rb' | LC_ALL=C sort)
+            if [ "${#all[@]}" -eq 0 ]; then
+              echo "No system test files found" >&2
+              exit 1
+            fi
+            mapfile -t files < <(printf '%s\n' "${all[@]}" | awk -v n="$SHARDS" -v i="$SHARD" '(NR - 1) % n == i')
+            printf '%s\n' "${files[@]}"
+            DISABLE_PARALLELIZATION=true bin/rails test "${files[@]}"
           else
             read -r -a files <<< "$FORK_SYSTEM_TESTS"
             DISABLE_PARALLELIZATION=true bin/rails test "${files[@]}"
