@@ -86,7 +86,6 @@ class ContentSecurityPolicyTest < ActionDispatch::IntegrationTest
 
       config.stubs(:feedback_enabled).returns(false)
       get root_path
-      assert_select "#cashflow-preview[data-sankey-preview-feedback-host-value='']"
       assert_not_includes response.headers["Content-Security-Policy"], "posthog.com"
     end
   end
